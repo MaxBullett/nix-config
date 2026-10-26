@@ -86,8 +86,6 @@ in
           inherit (cfg) canTouchEfiVariables;
         };
       };
-
-      initrd.systemd.enable = mkDefault true;
     };
   };
 }
