@@ -67,6 +67,7 @@ in
       };
       time-sync.enable = true;
       zram.enable = true;
+      envfs.enable = true;
       journald.enable = true;
     };
     nix = {
