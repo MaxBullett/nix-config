@@ -22,6 +22,11 @@ let
     {
       stylix.enableReleaseChecks = false;
 
+      # Home Manager removed programs.wayprompt (package dropped from nixpkgs),
+      # but Stylix still themes it, which trips HM's removed-option assertion.
+      # Drop once Stylix removes its wayprompt target.
+      stylix.targets.wayprompt.enable = false;
+
       # COSMIC's GTK theme sync replaces these with symlinks into
       # ~/.config/gtk-4.0/cosmic/. Home Manager never applies
       # backupFileExtension to a foreign symlink, so without `force` every
