@@ -60,6 +60,8 @@ in
       default = true;
       description = "Whether systemd-boot may write EFI variables (requires firmware support).";
     };
+
+    memtest86.enable = mkEnableOption "a Memtest86+ entry in the systemd-boot menu";
   };
 
   config = mkIf cfg.enable {
@@ -78,6 +80,7 @@ in
         systemd-boot = {
           enable = mkDefault true;
           inherit (cfg) configurationLimit editor;
+          memtest86 = { inherit (cfg.memtest86) enable; };
         };
 
         inherit (cfg) timeout;
