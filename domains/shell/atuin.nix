@@ -30,28 +30,6 @@ let
       cfg = config.domains.shell.atuin;
 
       nushellEnabled = config.domains.shell.nushell.enable or false;
-
-      # Upstream `atuin init nu` names both the Ctrl-R and the Up-arrow
-      # keybinding "atuin"; nushell >= 0.115 warns about keybindings sharing a
-      # name on every prompt. Generate the same file ourselves and give each
-      # binding a unique name.
-      #
-      # Fixed upstream in atuin 18.21.0 (atuinsh/atuin#3971, PR #3975); nixpkgs
-      # is still on 18.19.0 with the bump open as NixOS/nixpkgs#559134. Drop
-      # this and set enableNushellIntegration back to `nushellEnabled` once
-      # pkgs.atuin >= 18.21.0.
-      atuinNushellInit =
-        pkgs.runCommand "atuin-nushell-config.nu"
-          {
-            nativeBuildInputs = [ pkgs.writableTmpDirAsHomeHook ];
-          }
-          ''
-            ${lib.getExe config.programs.atuin.package} init nu > init.nu
-            ${lib.getExe pkgs.gnused} \
-              -e '0,/name: atuin$/s//name: atuin_ctrl_r/' \
-              -e 's/name: atuin$/name: atuin_up_arrow/' \
-              init.nu > "$out"
-          '';
     in
     {
       options.domains.shell.atuin = {
@@ -84,55 +62,42 @@ let
         };
       };
 
-      config = mkIf cfg.enable (
-        lib.mkMerge [
-          {
-            programs.atuin = {
-              enable = true;
-              # Integration is wired up manually below so the generated
-              # keybindings can be given unique names.
-              enableNushellIntegration = false;
+      config = mkIf cfg.enable {
+        programs.atuin = {
+          enable = true;
+          enableNushellIntegration = nushellEnabled;
 
-              settings = {
-                # Search settings
-                search_mode = "fuzzy";
-                filter_mode = "global";
-                enter_accept = true;
+          settings = {
+            # Search settings
+            search_mode = "fuzzy";
+            filter_mode = "global";
+            enter_accept = true;
 
-                # Sync settings
-                auto_sync = cfg.sync.enable;
-                sync_frequency = if cfg.sync.enable then "10m" else "0";
-                sync_address = if cfg.sync.enable then "https://api.atuin.sh" else "";
+            # Sync settings
+            auto_sync = cfg.sync.enable;
+            sync_frequency = if cfg.sync.enable then "10m" else "0";
+            sync_address = if cfg.sync.enable then "https://api.atuin.sh" else "";
 
-                # UI settings
-                dialect = "uk";
-                inline_height = 20;
-                show_preview = true;
-                style = "compact";
+            # UI settings
+            dialect = "uk";
+            inline_height = 20;
+            show_preview = true;
+            style = "compact";
 
-                # History settings
-                update_check = false;
-              }
-              // lib.optionalAttrs (cfg.sync.enable && cfg.sync.keyFile != null) {
-                #key_path = cfg.sync.keyFile;
-              }
-              // lib.optionalAttrs (cfg.sync.enable && cfg.sync.sessionFile != null) {
-                #session_path = cfg.sync.sessionFile;
-              };
-            };
-
-            # Install atuin in home.packages to ensure it's available when nushell starts
-            home.packages = [ pkgs.atuin ];
+            # History settings
+            update_check = false;
           }
+          // lib.optionalAttrs (cfg.sync.enable && cfg.sync.keyFile != null) {
+            key_path = cfg.sync.keyFile;
+          }
+          // lib.optionalAttrs (cfg.sync.enable && cfg.sync.sessionFile != null) {
+            session_path = cfg.sync.sessionFile;
+          };
+        };
 
-          (mkIf nushellEnabled {
-            # Load after fzf so atuin keeps Ctrl-R in nushell.
-            programs.nushell.extraConfig = lib.mkOrder 2000 ''
-              source ${atuinNushellInit}
-            '';
-          })
-        ]
-      );
+        # Install atuin in home.packages to ensure it's available when nushell starts
+        home.packages = [ pkgs.atuin ];
+      };
     };
 in
 {
