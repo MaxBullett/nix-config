@@ -132,6 +132,7 @@ mkMerge [
             ideaUltimate.enable = true;
           };
           python.enable = true;
+          node.enable = true;
         };
 
         tools = {
