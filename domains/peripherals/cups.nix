@@ -37,7 +37,7 @@ in
       };
     }
 
-    (mkIf config.domains.storage.btrfs.preservation.enable {
+    (mkIf (config.domains.storage.btrfs.preservation.enable or false) {
       domains.storage.btrfs.preservation.mounts."/persist".directories = [
         "/var/lib/cups"
         "/var/cache/cups"

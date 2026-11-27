@@ -86,7 +86,7 @@ in
       };
     })
 
-    (mkIf config.domains.storage.btrfs.preservation.enable {
+    (mkIf (config.domains.storage.btrfs.preservation.enable or false) {
       domains.storage.btrfs.preservation.mounts."/persist".directories = [
         "/etc/NetworkManager/system-connections"
         "/var/lib/NetworkManager"

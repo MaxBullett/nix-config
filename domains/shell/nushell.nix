@@ -62,6 +62,7 @@ let
       config = mkIf cfg.enable {
         programs.nushell = {
           enable = true;
+          loadSessionVariables = true;
 
           # Shell configuration (config.nu)
           extraConfig = ''

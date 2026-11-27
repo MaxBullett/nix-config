@@ -33,6 +33,7 @@ sudo nixos-rebuild switch --flake .#<hostname>
 | **[Development](docs/development.md)** | Build commands, formatting, pre-commit hooks, workflows |
 | **[Patterns](docs/patterns.md)** | Common configuration templates and examples |
 | **[Secrets](docs/secrets.md)** | SOPS secrets management setup and usage |
+| **[Snapshots](docs/snapshots.md)** | btrbk local snapshots and restic remote backups |
 | **[Troubleshooting](docs/troubleshooting.md)** | Common issues and solutions |
 
 ## Key Features
