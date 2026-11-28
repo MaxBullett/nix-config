@@ -13,6 +13,49 @@ let
     ;
 
   cfg = config.domains.storage.btrfs.snapshots;
+
+  # Stable path the latest btrbk snapshot is bind-mounted to for restic. Each btrbk
+  # snapshot is its own subvolume (separate device), so restic can't simply back up
+  # snapshotPath with --one-file-system, and backing up a dated path would defeat
+  # restic's parent-snapshot change detection.
+  #
+  # The mount is made by a separate unit (restic-preserve-snapshot-mount) that runs before
+  # the restic unit starts, so it already exists on the host when restic's mount namespace
+  # is created. It can't live in the restic unit itself: that unit uses PrivateTmp,
+  # RuntimeDirectory and CacheDirectory, so every Exec* process (even "+"-prefixed ones on
+  # systemd 262) gets its own private mount namespace and the mount never reaches restic.
+  # Kept outside the restic unit's RuntimeDirectory so its cleanup never walks into the
+  # snapshot.
+  backupMount = "/run/restic-preserve-snapshot";
+
+  mountLatestSnapshot = pkgs.writeShellScript "restic-preserve-mount-snapshot" ''
+    set -euo pipefail
+    shopt -s nullglob
+
+    # btrbk names snapshots <name>.<YYYYMMDDTHHMM>, so the last in glob order is the newest
+    snapshots=( ${cfg.snapshotPath}/*/ )
+    if (( ''${#snapshots[@]} == 0 )); then
+      echo "Error: no btrbk snapshots found in ${cfg.snapshotPath}" >&2
+      exit 1
+    fi
+    latest="''${snapshots[-1]%/}"
+
+    # Clear a mount left behind by a previous run that died before cleanup
+    if ${pkgs.util-linux}/bin/mountpoint -q ${backupMount}; then
+      ${pkgs.util-linux}/bin/umount ${backupMount}
+    fi
+
+    echo "Backing up btrbk snapshot $latest"
+    mkdir -p ${backupMount}
+    ${pkgs.util-linux}/bin/mount --bind "$latest" ${backupMount}
+  '';
+
+  unmountSnapshot = pkgs.writeShellScript "restic-preserve-unmount-snapshot" ''
+    if ${pkgs.util-linux}/bin/mountpoint -q ${backupMount}; then
+      ${pkgs.util-linux}/bin/umount ${backupMount}
+    fi
+    rmdir ${backupMount} 2>/dev/null || true
+  '';
 in
 {
   options.domains.storage.btrfs.snapshots = {
@@ -192,11 +235,35 @@ in
       '';
 
     systemd = {
-      services.btrbk-snapshot = {
-        description = "Create btrfs snapshots with btrbk";
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = "${pkgs.btrbk}/bin/btrbk -c /etc/btrbk/btrbk.conf run";
+      services = {
+        btrbk-snapshot = {
+          description = "Create btrfs snapshots with btrbk";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.btrbk}/bin/btrbk -c /etc/btrbk/btrbk.conf run";
+          };
+        };
+
+        restic-preserve-snapshot-mount = mkIf cfg.remote.enable {
+          description = "Bind-mount the latest btrbk snapshot for restic";
+          after = [ "btrbk-snapshot.service" ];
+          # Unmount as soon as restic (the only unit requiring this) has finished
+          unitConfig.StopWhenUnneeded = true;
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = mountLatestSnapshot;
+            ExecStop = unmountSnapshot;
+          };
+        };
+
+        restic-backups-preserve = mkIf cfg.remote.enable {
+          after = [
+            "btrbk-snapshot.service"
+            "restic-preserve-snapshot-mount.service"
+          ];
+          wants = [ "btrbk-snapshot.service" ];
+          requires = [ "restic-preserve-snapshot-mount.service" ];
         };
       };
 
@@ -208,18 +275,13 @@ in
           Persistent = true;
         };
       };
-
-      services.restic-backups-preserve = mkIf cfg.remote.enable {
-        after = [ "btrbk-snapshot.service" ];
-        wants = [ "btrbk-snapshot.service" ];
-      };
     };
 
     services.restic.backups = mkIf cfg.remote.enable {
       preserve = {
         inherit (cfg.remote) repository passwordFile;
 
-        paths = [ cfg.snapshotPath ];
+        paths = [ backupMount ];
 
         timerConfig = {
           OnCalendar = cfg.remote.schedule;

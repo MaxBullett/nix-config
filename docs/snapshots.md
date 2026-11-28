@@ -184,10 +184,14 @@ restic -r b2:odysseus-backup:/snapshots snapshots
 
 **Step 4: Restore Data**
 
+Restic stores files under the path the latest btrbk snapshot was bind-mounted to
+during backup, `/run/restic-preserve-snapshot`. The `<snapshot>:<subfolder>`
+syntax strips that prefix so files land directly under `--target`.
+
 **Option A: Restore specific files/directories**
 ```bash
 # Restore to temporary location
-sudo restic -r b2:odysseus-backup:/snapshots restore latest \
+sudo restic -r b2:odysseus-backup:/snapshots restore latest:/run/restic-preserve-snapshot \
   --target /mnt/restore \
   --include /home/max/.config \
   --include /home/max/Documents
@@ -201,7 +205,7 @@ sudo restic -r b2:odysseus-backup:/snapshots restore latest \
 sudo mount /dev/disk/by-label/preserve /mnt/preserve
 
 # Restore to mounted location
-sudo restic -r b2:odysseus-backup:/snapshots restore latest \
+sudo restic -r b2:odysseus-backup:/snapshots restore latest:/run/restic-preserve-snapshot \
   --target /mnt/preserve
 ```
 
@@ -387,6 +391,11 @@ Your restic password is encrypted with age in sops-nix. Restic then uses this pa
 - **02:00:** restic backs up snapshots to B2
 
 **Why this order:** Restic needs stable snapshots. By running btrbk first, restic always backs up a consistent point-in-time view.
+
+**What restic backs up:** only the newest btrbk snapshot, bind-mounted at the stable path
+`/run/restic-preserve-snapshot` (mounted on the host before restic starts, unmounted after).
+Don't point restic at `/.snapshots/preserve` itself: every btrbk snapshot is a separate
+subvolume, so `--one-file-system` stops at each one and the backup silently ends up empty.
 
 ---
 
