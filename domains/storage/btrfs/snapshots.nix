@@ -50,6 +50,21 @@ let
     ${pkgs.util-linux}/bin/mount --bind "$latest" ${backupMount}
   '';
 
+  # Runs as a sandboxed ExecStartPre of the restic unit, so it sees the same kind of mount
+  # namespace restic does. Refuse to back up rather than save an empty snapshot: the prune
+  # that follows each backup would otherwise rotate real snapshots out of retention.
+  checkSnapshotMount = pkgs.writeShellScript "restic-preserve-check-snapshot" ''
+    set -euo pipefail
+    if ! ${pkgs.util-linux}/bin/mountpoint -q ${backupMount}; then
+      echo "Error: ${backupMount} is not mounted inside the restic unit, refusing to back up" >&2
+      exit 1
+    fi
+    if [[ -z "$(ls -A ${backupMount})" ]]; then
+      echo "Error: ${backupMount} is empty, refusing to back up" >&2
+      exit 1
+    fi
+  '';
+
   unmountSnapshot = pkgs.writeShellScript "restic-preserve-unmount-snapshot" ''
     if ${pkgs.util-linux}/bin/mountpoint -q ${backupMount}; then
       ${pkgs.util-linux}/bin/umount ${backupMount}
@@ -264,6 +279,7 @@ in
           ];
           wants = [ "btrbk-snapshot.service" ];
           requires = [ "restic-preserve-snapshot-mount.service" ];
+          serviceConfig.ExecStartPre = [ checkSnapshotMount ];
         };
       };
 

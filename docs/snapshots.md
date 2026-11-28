@@ -397,6 +397,11 @@ Your restic password is encrypted with age in sops-nix. Restic then uses this pa
 Don't point restic at `/.snapshots/preserve` itself: every btrbk snapshot is a separate
 subvolume, so `--one-file-system` stops at each one and the backup silently ends up empty.
 
+Before each backup the restic unit checks that the snapshot is mounted and non-empty from
+inside its own sandbox, and fails instead of saving an empty snapshot. Otherwise the prune
+that follows would rotate real snapshots out of retention. A failed run shows up in
+`systemctl --failed`.
+
 ---
 
 ## Related Documentation
